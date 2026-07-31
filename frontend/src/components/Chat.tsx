@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AccessDeniedError, askChat, type Modo, type Source } from "../lib/chatApi";
+import { AccessDeniedError, askChat, type ChatMessage, type Modo, type Source } from "../lib/chatApi";
 
 interface Turn {
   pregunta: string;
@@ -12,6 +12,28 @@ interface Turn {
 const DISCLAIMER_ESTUDIO =
   "Herramienta de apoyo educativo basada en el material de clase (desgrabes). No sustituye el criterio clínico ni la supervisión de un docente o médico tratante.";
 
+const PLACEHOLDERS: Record<Modo, string> = {
+  estudio: "Ej: resumen de manejo de la hemorragia postparto",
+  caso_clinico: "Describe el caso clínico...",
+  practicar: "Escribe un tema (ej: preeclampsia) o pulsa 'Caso al azar'",
+};
+
+function StethoscopeLoader() {
+  return (
+    <div className="steth-loader-wrap">
+      <svg className="steth-loader" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+        <circle className="draw" pathLength={100} cx="44" cy="48" r="7" />
+        <path className="draw" pathLength={100} d="M44 41 C44 26 30 30 30 20" />
+        <path className="draw" pathLength={100} d="M30 20 C30 12 22 14 22 10" />
+        <path className="draw" pathLength={100} d="M30 20 C30 12 38 14 38 10" />
+        <circle className="dot" cx="22" cy="9" r="2.6" />
+        <circle className="dot" cx="38" cy="9" r="2.6" />
+      </svg>
+      <span className="loading-text">Auscultando los desgrabes…</span>
+    </div>
+  );
+}
+
 interface Props {
   modo: Modo;
 }
@@ -21,20 +43,29 @@ export function Chat({ modo }: Props) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [accessDenied, setAccessDenied] = useState<string | null>(null);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = pregunta.trim();
-    if (!trimmed) return;
+  const enviar = async (texto: string) => {
+    const trimmed = texto.trim();
+    // En "practicar" se permite iniciar sin texto (caso al azar).
+    if (!trimmed && !(modo === "practicar" && turns.length === 0)) return;
+
+    // La memoria: turnos previos ya completados (pregunta + respuesta).
+    const historial: ChatMessage[] = turns
+      .filter((t) => t.respuesta)
+      .flatMap((t) => [
+        { role: "user" as const, content: t.pregunta },
+        { role: "assistant" as const, content: t.respuesta as string },
+      ]);
 
     const index = turns.length;
-    setTurns((prev) => [...prev, { pregunta: trimmed, loading: true }]);
+    const preguntaMostrada = trimmed || "🎲 Plantéame un caso al azar";
+    setTurns((prev) => [...prev, { pregunta: preguntaMostrada, loading: true }]);
     setPregunta("");
 
     try {
-      const { answer, sources } = await askChat(modo, trimmed);
+      const { answer, sources } = await askChat(modo, trimmed, historial);
       setTurns((prev) => {
         const next = [...prev];
-        next[index] = { pregunta: trimmed, respuesta: answer, sources, loading: false };
+        next[index] = { pregunta: preguntaMostrada, respuesta: answer, sources, loading: false };
         return next;
       });
     } catch (err) {
@@ -45,25 +76,46 @@ export function Chat({ modo }: Props) {
       const message = err instanceof Error ? err.message : "Error desconocido";
       setTurns((prev) => {
         const next = [...prev];
-        next[index] = { pregunta: trimmed, error: message, loading: false };
+        next[index] = { pregunta: preguntaMostrada, error: message, loading: false };
         return next;
       });
     }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    enviar(pregunta);
   };
 
   if (accessDenied) {
     return <p className="access-denied">{accessDenied}</p>;
   }
 
+  const mostrarDisclaimer = modo === "caso_clinico" || modo === "practicar";
+  const anyLoading = turns.some((t) => t.loading);
+
   return (
     <div className="chat">
-      {modo === "caso_clinico" && <p className="disclaimer-banner">⚠️ Uso exclusivamente educativo: este modo sugiere diagnósticos diferenciales y manejo como ejercicio de estudio. No sustituye el criterio clínico supervisado.</p>}
+      {mostrarDisclaimer && (
+        <p className="disclaimer-banner">
+          ⚠️ Uso exclusivamente educativo: este modo razona sobre diagnósticos y manejo como ejercicio de estudio. No sustituye el criterio clínico supervisado.
+        </p>
+      )}
+
+      {modo === "practicar" && turns.length === 0 && (
+        <div className="practica-intro">
+          <p>El tutor te planteará un caso clínico y lo resolverán juntos, paso a paso. Escribe un tema o pide uno al azar.</p>
+          <button className="azar-btn" onClick={() => enviar("sorpréndeme")} disabled={anyLoading}>
+            🎲 Caso al azar
+          </button>
+        </div>
+      )}
 
       <div className="chat-history">
         {turns.map((turn, i) => (
           <div className="turn" key={i}>
             <p className="pregunta">{turn.pregunta}</p>
-            {turn.loading && <p className="loading">Consultando los desgrabes...</p>}
+            {turn.loading && <StethoscopeLoader />}
             {turn.error && <p className="error">{turn.error}</p>}
             {turn.respuesta && (
               <>
@@ -90,9 +142,9 @@ export function Chat({ modo }: Props) {
         <input
           value={pregunta}
           onChange={(e) => setPregunta(e.target.value)}
-          placeholder={modo === "estudio" ? "Ej: resumen de manejo de insuficiencia cardíaca descompensada" : "Describe el caso clínico..."}
+          placeholder={PLACEHOLDERS[modo]}
         />
-        <button type="submit">Enviar</button>
+        <button type="submit" disabled={anyLoading}>Enviar</button>
       </form>
 
       <p className="footer-disclaimer">{DISCLAIMER_ESTUDIO}</p>

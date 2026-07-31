@@ -15,6 +15,7 @@ import sys
 import time
 from pathlib import Path
 
+import docx
 import pdfplumber
 import voyageai
 from dotenv import load_dotenv
@@ -24,8 +25,8 @@ from supabase import create_client
 from chunking import approx_token_count, chunk_text, normalize_text
 
 EMBEDDING_MODEL = "voyage-multilingual-2"  # confirmar nombre vigente del modelo al momento de correr
-EMBEDDING_BATCH_SIZE = 5          # lotes pequeños para respetar el límite gratuito (10K TPM)
-EMBEDDING_PACE_SECONDS = 22       # espera entre lotes para respetar 3 RPM del tier gratuito de Voyage
+EMBEDDING_BATCH_SIZE = 4          # lotes pequeños (~3-4K tokens) para respetar 10K TPM del tier gratuito
+EMBEDDING_PACE_SECONDS = 21       # ~3 peticiones/min para respetar 3 RPM del tier gratuito
 
 
 def load_manifest(manifest_path: Path) -> dict:
@@ -66,12 +67,25 @@ def extract_text_pptx(pptx_path: Path) -> str:
     return "\n\n".join(slides_text)
 
 
+def extract_text_docx(docx_path: Path) -> str:
+    document = docx.Document(docx_path)
+    parts = [p.text.strip() for p in document.paragraphs if p.text.strip()]
+    for table in document.tables:
+        for row in table.rows:
+            cells = [cell.text.strip() for cell in row.cells if cell.text.strip()]
+            if cells:
+                parts.append(" | ".join(cells))
+    return "\n\n".join(parts)
+
+
 def extract_text(source_path: Path) -> str:
     suffix = source_path.suffix.lower()
     if suffix == ".pdf":
         raw = extract_text_pdf(source_path)
     elif suffix == ".pptx":
         raw = extract_text_pptx(source_path)
+    elif suffix == ".docx":
+        raw = extract_text_docx(source_path)
     else:
         raise ValueError(f"Formato no soportado: {suffix} ({source_path.name})")
     return normalize_text(raw)

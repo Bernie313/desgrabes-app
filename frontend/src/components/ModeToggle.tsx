@@ -5,25 +5,26 @@ interface Props {
   onChange: (modo: Modo) => void;
 }
 
+const MODOS: { id: Modo; label: string }[] = [
+  { id: "estudio", label: "📚 Estudio" },
+  { id: "caso_clinico", label: "🩺 Resolver caso" },
+  { id: "practicar", label: "🎓 Practicar caso" },
+];
+
 export function ModeToggle({ modo, onChange }: Props) {
   return (
     <div className="mode-toggle" role="tablist" aria-label="Modo de consulta">
-      <button
-        role="tab"
-        aria-selected={modo === "estudio"}
-        className={modo === "estudio" ? "active" : ""}
-        onClick={() => onChange("estudio")}
-      >
-        Modo Estudio
-      </button>
-      <button
-        role="tab"
-        aria-selected={modo === "caso_clinico"}
-        className={modo === "caso_clinico" ? "active" : ""}
-        onClick={() => onChange("caso_clinico")}
-      >
-        Modo Caso Clínico
-      </button>
+      {MODOS.map((m) => (
+        <button
+          key={m.id}
+          role="tab"
+          aria-selected={modo === m.id}
+          className={modo === m.id ? "active" : ""}
+          onClick={() => onChange(m.id)}
+        >
+          {m.label}
+        </button>
+      ))}
     </div>
   );
 }

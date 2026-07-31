@@ -98,6 +98,29 @@ header {
   font-size: 0.9rem;
 }
 
+.practica-intro {
+  text-align: center;
+  padding: 1rem;
+  border: 1px dashed #334155;
+  border-radius: 8px;
+  margin-top: 0.5rem;
+}
+
+.azar-btn {
+  padding: 0.6rem 1.2rem;
+  border-radius: 8px;
+  border: none;
+  background: #2563eb;
+  color: white;
+  cursor: pointer;
+  font-size: 1rem;
+}
+
+.azar-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 .chat-history {
   flex: 1;
   overflow-y: auto;
@@ -109,6 +132,66 @@ header {
 
 .turn .pregunta {
   font-weight: 600;
+}
+
+/* Loader estetoscopio: se va "dibujando" desde el chestpiece hasta los auriculares */
+.steth-loader-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.5rem 0;
+}
+
+.steth-loader {
+  width: 60px;
+  height: 60px;
+  animation: steth-pulse 1.8s ease-in-out infinite;
+}
+
+.steth-loader .draw {
+  stroke: #38bdf8;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: steth-draw 1.8s ease-in-out infinite;
+}
+
+.steth-loader .draw:nth-of-type(1) { animation-delay: 0s; }
+.steth-loader .draw:nth-of-type(2) { animation-delay: 0.25s; }
+.steth-loader .draw:nth-of-type(3) { animation-delay: 0.5s; }
+.steth-loader .draw:nth-of-type(4) { animation-delay: 0.5s; }
+
+.steth-loader .dot {
+  fill: #38bdf8;
+  opacity: 0;
+  animation: steth-dot 1.8s ease-in-out infinite;
+  animation-delay: 0.75s;
+}
+
+@keyframes steth-draw {
+  0% { stroke-dashoffset: 100; }
+  45% { stroke-dashoffset: 0; }
+  80% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0.1; }
+}
+
+@keyframes steth-dot {
+  0%, 30% { opacity: 0; }
+  55% { opacity: 1; }
+  80% { opacity: 1; }
+  100% { opacity: 0.1; }
+}
+
+@keyframes steth-pulse {
+  0%, 100% { transform: scale(1); }
+  55% { transform: scale(1.08); }
+}
+
+.loading-text {
+  font-size: 0.85rem;
+  color: #94a3b8;
 }
 
 .turn .respuesta {

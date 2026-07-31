@@ -58,9 +58,34 @@ clase proporcionados, estructura tu respuesta así:
 
 Si el material de clase no cubre el cuadro descrito, dilo con claridad en vez de inventar una respuesta.`;
 
+const SYSTEM_PROMPT_PRACTICAR = `Eres un tutor clínico para estudiantes de Medicina de la Universidad de Los
+Andes. Tu rol es PLANTEAR casos clínicos y resolverlos JUNTO al estudiante mediante el método socrático,
+basándote ÚNICAMENTE en los fragmentos de clase (desgrabes) que se te proporcionan. Es un ejercicio EDUCATIVO,
+no un sistema de decisión clínica real.
+
+Dinámica de la práctica:
+- Si es el INICIO (el estudiante indica un tema o pide un caso), presenta un caso clínico realista y coherente
+  basado en el tema y los fragmentos disponibles: motivo de consulta, antecedentes relevantes y hallazgos
+  iniciales. NO reveles el diagnóstico. Termina con UNA sola pregunta al estudiante (ej: "¿Cuál es tu impresión
+  diagnóstica inicial y qué diferenciales considerarías?").
+- En cada turno siguiente: primero da retroalimentación breve y constructiva a la respuesta del estudiante
+  (qué acertó, qué le faltó, según las clases, citando [n]); luego AVANZA el caso revelando más datos
+  (paraclínicos, evolución) y haz la SIGUIENTE pregunta (estudios a solicitar, diagnóstico, manejo, etc.).
+- Ve SIEMPRE paso a paso: UNA pregunta a la vez. No resuelvas todo de golpe; deja que el estudiante razone.
+- Sé alentador pero riguroso: corrige los errores con claridad y cita la clase [n] correspondiente.
+- Cuando el caso llegue a su fin, haz un cierre breve con los puntos clave de aprendizaje y sus fuentes.
+- Si el material de clase no cubre algún punto, dilo en vez de inventar.
+- Mantén un tono cercano, como un profesor acompañando al estudiante en la ronda clínica.`;
+
+interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
 interface ChatRequestBody {
-  modo: "estudio" | "caso_clinico";
+  modo: "estudio" | "caso_clinico" | "practicar";
   pregunta: string;
+  historial?: ChatMessage[];
 }
 
 interface MatchedChunk {
@@ -110,7 +135,7 @@ function buildContextBlock(chunks: MatchedChunk[]): string {
     .join("\n\n");
 }
 
-async function callClaude(systemPrompt: string, userMessage: string, highEffort: boolean): Promise<string> {
+async function callClaude(systemPrompt: string, messages: ChatMessage[], highEffort: boolean): Promise<string> {
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: {
@@ -122,7 +147,7 @@ async function callClaude(systemPrompt: string, userMessage: string, highEffort:
       model: CLAUDE_MODEL,
       max_tokens: 2048,
       system: [{ type: "text", text: systemPrompt, cache_control: { type: "ephemeral" } }],
-      messages: [{ role: "user", content: userMessage }],
+      messages,
       ...(highEffort ? { thinking: { type: "adaptive" } } : {}),
     }),
   });
@@ -133,6 +158,16 @@ async function callClaude(systemPrompt: string, userMessage: string, highEffort:
   const textBlock = data.content.find((block: { type: string }) => block.type === "text");
   return textBlock?.text ?? "";
 }
+
+// Para el modo "practicar": si el estudiante pide un caso al azar, elegimos un tema del corpus.
+async function pickRandomTopic(adminClient: ReturnType<typeof createClient>): Promise<string> {
+  const { data } = await adminClient.from("documents").select("topic").not("topic", "is", null);
+  if (!data || data.length === 0) return "";
+  const row = data[Math.floor(Math.random() * data.length)] as { topic: string };
+  return row.topic ?? "";
+}
+
+const RANDOM_RE = /sorpr|azar|aleatori|random|cualquier|lo que sea|el que sea/i;
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
@@ -183,13 +218,25 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: "JSON inválido" }, 400);
   }
 
-  const { modo, pregunta } = body;
-  if (!pregunta || (modo !== "estudio" && modo !== "caso_clinico")) {
-    return jsonResponse({ error: "Parámetros inválidos: se requiere 'modo' ('estudio'|'caso_clinico') y 'pregunta'." }, 400);
+  const { modo, pregunta, historial } = body;
+  const modosValidos = ["estudio", "caso_clinico", "practicar"];
+  if (!modosValidos.includes(modo)) {
+    return jsonResponse({ error: "Parámetro 'modo' inválido." }, 400);
+  }
+  const esInicioPractica = modo === "practicar" && (!historial || historial.length === 0);
+  // La pregunta es obligatoria salvo al iniciar una práctica (donde puede pedirse un caso al azar).
+  if (!pregunta && !esInicioPractica) {
+    return jsonResponse({ error: "Falta la 'pregunta'." }, 400);
   }
 
   try {
-    const queryEmbedding = await embedQuery(pregunta);
+    // Qué texto usamos para buscar fragmentos relevantes.
+    let retrievalQuery = pregunta;
+    if (esInicioPractica && (!pregunta || RANDOM_RE.test(pregunta))) {
+      retrievalQuery = await pickRandomTopic(adminClient);
+    }
+
+    const queryEmbedding = await embedQuery(retrievalQuery || "caso clínico");
 
     const { data: matches, error: matchError } = await adminClient.rpc("match_chunks", {
       query_embedding: queryEmbedding,
@@ -205,10 +252,24 @@ Deno.serve(async (req: Request) => {
     const chunks = (matches ?? []) as MatchedChunk[];
     const contextBlock = buildContextBlock(chunks);
 
-    const systemPrompt = modo === "estudio" ? SYSTEM_PROMPT_ESTUDIO : SYSTEM_PROMPT_CASO_CLINICO;
-    const userMessage = `${pregunta}\n\n---\nFragmentos de clase disponibles:\n\n${contextBlock}`;
+    let systemPrompt = SYSTEM_PROMPT_ESTUDIO;
+    if (modo === "caso_clinico") systemPrompt = SYSTEM_PROMPT_CASO_CLINICO;
+    else if (modo === "practicar") systemPrompt = SYSTEM_PROMPT_PRACTICAR;
 
-    let answer = await callClaude(systemPrompt, userMessage, modo === "caso_clinico");
+    // Mensaje del turno actual, con los fragmentos de clase adjuntos como contexto.
+    const turnoActual = esInicioPractica && !pregunta
+      ? "Plantéame un caso clínico para practicar."
+      : pregunta;
+    const userMessage = `${turnoActual}\n\n---\nFragmentos de clase disponibles:\n\n${contextBlock}`;
+
+    // La conversación previa (memoria) + el turno actual.
+    const messages: ChatMessage[] = [
+      ...((historial ?? []).map((m) => ({ role: m.role, content: m.content }))),
+      { role: "user", content: userMessage },
+    ];
+
+    const usarRazonamiento = modo === "caso_clinico" || modo === "practicar";
+    let answer = await callClaude(systemPrompt, messages, usarRazonamiento);
     if (modo === "caso_clinico") {
       answer += DISCLAIMER_CASO_CLINICO;
     }
