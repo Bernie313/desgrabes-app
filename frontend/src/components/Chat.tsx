@@ -1,4 +1,6 @@
 import { useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { AccessDeniedError, askChat, type ChatMessage, type Modo, type Source } from "../lib/chatApi";
 
 interface Turn {
@@ -119,7 +121,9 @@ export function Chat({ modo }: Props) {
             {turn.error && <p className="error">{turn.error}</p>}
             {turn.respuesta && (
               <>
-                <p className="respuesta">{turn.respuesta}</p>
+                <div className="respuesta">
+                  <ReactMarkdown remarkPlugins={[remarkGfm]}>{turn.respuesta}</ReactMarkdown>
+                </div>
                 {turn.sources && turn.sources.length > 0 && (
                   <div className="fuentes">
                     <strong>Fuentes:</strong>

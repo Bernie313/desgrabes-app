@@ -194,8 +194,76 @@ header {
   color: #94a3b8;
 }
 
+/* Respuesta con Markdown renderizado (negritas, títulos, tablas, listas) */
 .turn .respuesta {
-  white-space: pre-wrap;
+  line-height: 1.55;
+  overflow-wrap: break-word;
+}
+
+.turn .respuesta > :first-child { margin-top: 0; }
+.turn .respuesta > :last-child { margin-bottom: 0; }
+
+.turn .respuesta h1,
+.turn .respuesta h2,
+.turn .respuesta h3,
+.turn .respuesta h4 {
+  margin: 1rem 0 0.4rem;
+  line-height: 1.25;
+  color: #f1f5f9;
+}
+.turn .respuesta h1 { font-size: 1.3rem; }
+.turn .respuesta h2 { font-size: 1.18rem; }
+.turn .respuesta h3 { font-size: 1.06rem; }
+.turn .respuesta h4 { font-size: 0.98rem; }
+
+.turn .respuesta p { margin: 0.5rem 0; }
+
+.turn .respuesta ul,
+.turn .respuesta ol {
+  margin: 0.5rem 0;
+  padding-left: 1.4rem;
+}
+.turn .respuesta li { margin: 0.2rem 0; }
+
+.turn .respuesta strong { color: #f8fafc; }
+
+.turn .respuesta code {
+  background: #0b1220;
+  padding: 0.1rem 0.35rem;
+  border-radius: 4px;
+  font-size: 0.9em;
+}
+
+.turn .respuesta blockquote {
+  margin: 0.6rem 0;
+  padding-left: 0.8rem;
+  border-left: 3px solid #334155;
+  color: #cbd5e1;
+}
+
+/* Tablas: bordes claros y deslizamiento horizontal en pantallas pequeñas */
+.turn .respuesta table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  margin: 0.7rem 0;
+  font-size: 0.9rem;
+}
+.turn .respuesta th,
+.turn .respuesta td {
+  border: 1px solid #334155;
+  padding: 0.45rem 0.6rem;
+  text-align: left;
+  vertical-align: top;
+}
+.turn .respuesta thead th {
+  background: #1e293b;
+  color: #f1f5f9;
+}
+.turn .respuesta tbody tr:nth-child(even) {
+  background: rgba(30, 41, 59, 0.4);
 }
 
 .turn .error {
