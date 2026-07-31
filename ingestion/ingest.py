@@ -166,9 +166,26 @@ def ingest_pdf(supabase, voyage_client, pdf_path: Path, meta: dict):
     print(f"  Listo: {len(rows)} fragmentos insertados para document_id={document_id}")
 
 
+def document_has_chunks(supabase, filename: str) -> bool:
+    """True si el archivo ya está cargado (tiene fragmentos en la base)."""
+    existing = supabase.table("documents").select("id").eq("source_filename", filename).execute()
+    if not existing.data:
+        return False
+    doc_id = existing.data[0]["id"]
+    cnt = supabase.table("chunks").select("id", count="exact").eq("document_id", doc_id).limit(1).execute()
+    return bool(cnt.count and cnt.count > 0)
+
+
 def main():
+    # La consola de Windows (cp1252) no puede imprimir acentos; forzamos UTF-8 para no romper.
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
     parser = argparse.ArgumentParser()
     parser.add_argument("--only", help="Procesar solo este archivo (nombre tal cual en manifest.csv)")
+    parser.add_argument("--force", action="store_true", help="Recargar aunque ya esté cargado")
     args = parser.parse_args()
 
     load_dotenv()
@@ -197,6 +214,9 @@ def main():
         pdf_path = pdf_dir / filename
         if not pdf_path.exists():
             print(f"ADVERTENCIA: no se encontró {pdf_path}, se omite.")
+            continue
+        if not args.force and not args.only and document_has_chunks(supabase, filename):
+            print(f"  {filename} ya está cargado, se omite (usa --force para recargar).")
             continue
         ingest_pdf(supabase, voyage_client, pdf_path, meta)
 

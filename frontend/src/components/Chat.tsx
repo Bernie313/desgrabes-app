@@ -36,6 +36,29 @@ function StethoscopeLoader() {
   );
 }
 
+// Convierte el Markdown de la respuesta a texto que WhatsApp muestra bien.
+function toWhatsApp(md: string): string {
+  return md
+    .replace(/^#{1,6}\s+/gm, "")          // quita marcadores de título (#, ##, ...)
+    .replace(/\*\*(.+?)\*\*/g, "*$1*")    // negrita **x** -> *x* (formato WhatsApp)
+    .replace(/^\s*[-*]\s+/gm, "• ")       // viñetas -> •
+    .replace(/^\s*\|?[-:\s|]{3,}\|?\s*$/gm, "") // quita filas separadoras de tabla
+    .replace(/\|/g, "  ")                  // aplana columnas de tabla
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function compartirWhatsApp(respuesta: string, sources?: Source[]) {
+  const cuerpo = toWhatsApp(respuesta);
+  const fuentes =
+    sources && sources.length > 0
+      ? "\n\n_Fuentes:_\n" + sources.map((s) => `[${s.n}] ${s.label}${s.year ? ` (${s.year})` : ""}`).join("\n")
+      : "";
+  const footer = "\n\n— vía Desgrabes ULA";
+  const texto = cuerpo + fuentes + footer;
+  window.open("https://wa.me/?text=" + encodeURIComponent(texto), "_blank", "noopener");
+}
+
 interface Props {
   modo: Modo;
 }
@@ -136,6 +159,12 @@ export function Chat({ modo }: Props) {
                     </ul>
                   </div>
                 )}
+                <button
+                  className="share-btn"
+                  onClick={() => compartirWhatsApp(turn.respuesta as string, turn.sources)}
+                >
+                  📲 Compartir por WhatsApp
+                </button>
               </>
             )}
           </div>
