@@ -1,0 +1,21 @@
+# Secretos - NUNCA subir a git
+.env
+.env.local
+ingestion/.env
+
+# PDFs de origen (contenido con derechos de autor, no debe ir a un repo público/privado de GitHub)
+ingestion/pdfs/
+
+# Node
+node_modules/
+frontend/node_modules/
+frontend/dist/
+
+# Python
+ingestion/__pycache__/
+ingestion/*.pyc
+ingestion/.venv/
+
+# Supabase CLI local
+supabase/.branches/
+supabase/.temp/
