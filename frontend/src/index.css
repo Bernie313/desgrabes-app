@@ -3,10 +3,13 @@
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
+html,
 body {
   margin: 0;
   background: #0f172a;
   color: #e2e8f0;
+  /* Evita que "deslizar hacia arriba" refresque la página sin querer */
+  overscroll-behavior-y: none;
 }
 
 .app {
@@ -96,6 +99,27 @@ header {
   padding: 0.6rem;
   border-radius: 8px;
   font-size: 0.9rem;
+}
+
+.chat-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.5rem;
+}
+
+.nueva-btn {
+  padding: 0.35rem 0.7rem;
+  border-radius: 8px;
+  border: 1px solid #334155;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.nueva-btn:hover {
+  color: #e2e8f0;
+  border-color: #475569;
 }
 
 .practica-intro {

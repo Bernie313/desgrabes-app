@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { AccessDeniedError, askChat, type ChatMessage, type Modo, type Source } from "../lib/chatApi";
@@ -63,10 +63,38 @@ interface Props {
   modo: Modo;
 }
 
+const storageKey = (modo: Modo) => `desgrabes-chat-${modo}`;
+
 export function Chat({ modo }: Props) {
   const [pregunta, setPregunta] = useState("");
-  const [turns, setTurns] = useState<Turn[]>([]);
+  const [turns, setTurns] = useState<Turn[]>(() => {
+    try {
+      const guardado = sessionStorage.getItem(storageKey(modo));
+      return guardado ? (JSON.parse(guardado) as Turn[]) : [];
+    } catch {
+      return [];
+    }
+  });
   const [accessDenied, setAccessDenied] = useState<string | null>(null);
+
+  // Guarda la conversación (solo turnos completos) para que sobreviva un refresco.
+  useEffect(() => {
+    try {
+      const completos = turns.filter((t) => !t.loading);
+      sessionStorage.setItem(storageKey(modo), JSON.stringify(completos));
+    } catch {
+      /* almacenamiento no disponible: se ignora */
+    }
+  }, [turns, modo]);
+
+  const limpiar = () => {
+    setTurns([]);
+    try {
+      sessionStorage.removeItem(storageKey(modo));
+    } catch {
+      /* ignore */
+    }
+  };
 
   const enviar = async (texto: string) => {
     const trimmed = texto.trim();
@@ -125,6 +153,12 @@ export function Chat({ modo }: Props) {
         <p className="disclaimer-banner">
           ⚠️ Uso exclusivamente educativo: este modo razona sobre diagnósticos y manejo como ejercicio de estudio. No sustituye el criterio clínico supervisado.
         </p>
+      )}
+
+      {turns.length > 0 && (
+        <div className="chat-toolbar">
+          <button className="nueva-btn" onClick={limpiar}>🗑️ Nueva conversación</button>
+        </div>
       )}
 
       {modo === "practicar" && turns.length === 0 && (

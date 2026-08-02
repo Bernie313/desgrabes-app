@@ -145,7 +145,7 @@ async function callClaude(systemPrompt: string, messages: ChatMessage[], highEff
     },
     body: JSON.stringify({
       model: CLAUDE_MODEL,
-      max_tokens: 2048,
+      max_tokens: 8192,
       system: [{ type: "text", text: systemPrompt, cache_control: { type: "ephemeral" } }],
       messages,
       ...(highEffort ? { thinking: { type: "adaptive" } } : {}),
