@@ -206,21 +206,32 @@ def main():
 
     targets = [args.only] if args.only else list(manifest.keys())
 
+    procesados = 0
+    ya_estaban = 0
+    fuera_de_carpeta = 0
     for filename in targets:
         meta = manifest.get(filename)
         if not meta:
-            print(f"ADVERTENCIA: {filename} no está en manifest.csv, se omite.")
             continue
         pdf_path = pdf_dir / filename
         if not pdf_path.exists():
-            print(f"ADVERTENCIA: no se encontró {pdf_path}, se omite.")
+            fuera_de_carpeta += 1  # ya cargado antes y removido de la carpeta: normal
             continue
         if not args.force and not args.only and document_has_chunks(supabase, filename):
-            print(f"  {filename} ya está cargado, se omite (usa --force para recargar).")
+            ya_estaban += 1
             continue
         ingest_pdf(supabase, voyage_client, pdf_path, meta)
+        procesados += 1
 
-    print("Ingesta completa.")
+    print()
+    print("=" * 50)
+    if procesados:
+        print(f"  ¡LISTO! Fuentes nuevas cargadas: {procesados}")
+    else:
+        print("  No había fuentes nuevas por cargar.")
+    if ya_estaban:
+        print(f"  (Ya estaban cargadas y se omitieron: {ya_estaban})")
+    print("=" * 50)
 
 
 if __name__ == "__main__":
