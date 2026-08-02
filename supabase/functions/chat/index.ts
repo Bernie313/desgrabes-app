@@ -109,19 +109,29 @@ function jsonResponse(body: unknown, status = 200) {
 }
 
 async function embedQuery(text: string): Promise<number[]> {
-  const res = await fetch("https://api.voyageai.com/v1/embeddings", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${VOYAGE_API_KEY}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ input: [text], model: EMBEDDING_MODEL, input_type: "query" }),
-  });
-  if (!res.ok) {
-    throw new Error(`Voyage embeddings error: ${res.status} ${await res.text()}`);
+  const maxIntentos = 4;
+  for (let intento = 1; intento <= maxIntentos; intento++) {
+    const res = await fetch("https://api.voyageai.com/v1/embeddings", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${VOYAGE_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ input: [text], model: EMBEDDING_MODEL, input_type: "query" }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      return data.data[0].embedding;
+    }
+    // 429 = límite de velocidad de Voyage: esperar un poco y reintentar.
+    if (res.status === 429 && intento < maxIntentos) {
+      await new Promise((r) => setTimeout(r, 2500 * intento));
+      continue;
+    }
+    const cuerpo = await res.text();
+    throw new Error(`VOYAGE_${res.status}: ${cuerpo}`);
   }
-  const data = await res.json();
-  return data.data[0].embedding;
+  throw new Error("VOYAGE_429: reintentos agotados");
 }
 
 function buildSourceLabel(chunk: MatchedChunk): string {
@@ -135,7 +145,11 @@ function buildContextBlock(chunks: MatchedChunk[]): string {
     .join("\n\n");
 }
 
-async function callClaude(systemPrompt: string, messages: ChatMessage[], highEffort: boolean): Promise<string> {
+async function callClaude(
+  systemPrompt: string,
+  messages: ChatMessage[],
+  highEffort: boolean,
+): Promise<{ text: string; stopReason: string }> {
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: {
@@ -156,7 +170,7 @@ async function callClaude(systemPrompt: string, messages: ChatMessage[], highEff
   }
   const data = await res.json();
   const textBlock = data.content.find((block: { type: string }) => block.type === "text");
-  return textBlock?.text ?? "";
+  return { text: textBlock?.text ?? "", stopReason: data.stop_reason ?? "" };
 }
 
 // Para el modo "practicar": si el estudiante pide un caso al azar, elegimos un tema del corpus.
@@ -269,9 +283,18 @@ Deno.serve(async (req: Request) => {
     ];
 
     const usarRazonamiento = modo === "caso_clinico" || modo === "practicar";
-    let answer = await callClaude(systemPrompt, messages, usarRazonamiento);
-    if (modo === "caso_clinico") {
-      answer += DISCLAIMER_CASO_CLINICO;
+    const { text, stopReason } = await callClaude(systemPrompt, messages, usarRazonamiento);
+
+    let answer: string;
+    if (text.trim()) {
+      answer = text;
+      if (modo === "caso_clinico") answer += DISCLAIMER_CASO_CLINICO;
+    } else {
+      // Claude no generó texto (p. ej. stop_reason "refusal" con una consulta muy corta/ambigua).
+      answer =
+        "No pude generar una respuesta para esa consulta. Intenta reformularla de forma más específica " +
+        "— por ejemplo, en vez de una sigla suelta, escribe una pregunta completa como " +
+        '"¿Cuál es la clasificación y el manejo del sangrado uterino anormal?".';
     }
 
     const sources = chunks.map((chunk, i) => ({
@@ -284,6 +307,13 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ answer, sources });
   } catch (err) {
     console.error(err);
+    const msg = err instanceof Error ? err.message : "";
+    if (msg.includes("VOYAGE_429")) {
+      return jsonResponse(
+        { error: "El sistema está muy ocupado en este momento. Espera unos segundos y vuelve a intentar. 🙏" },
+        503,
+      );
+    }
     return jsonResponse({ error: "Error interno procesando la consulta." }, 500);
   }
 });
