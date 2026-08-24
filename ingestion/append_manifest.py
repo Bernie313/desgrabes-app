@@ -1,6 +1,7 @@
 """Agrega al manifest.csv los archivos de pdfs/ que aún no estén registrados.
 Reescribe el archivo completo (existentes + nuevos) para evitar problemas de formato.
 """
+import argparse
 import csv
 import re
 import sys
@@ -13,8 +14,8 @@ except Exception:
 
 PDF_DIR = Path("pdfs")
 SUPPORTED = {".pdf", ".pptx", ".docx"}
-COURSE = "Obstetricia y Ginecología"
-YEAR = "4to"
+DEFAULT_COURSE = "Obstetricia y Ginecología"
+DEFAULT_YEAR = "4to"
 FIELDNAMES = ["filename", "course", "subject", "year", "professor", "topic", "class_date"]
 
 PREFIX_RE = re.compile(
@@ -34,6 +35,13 @@ def derive_topic(filename: str) -> str:
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--course", default=DEFAULT_COURSE, help="Materia de los archivos nuevos")
+    parser.add_argument("--year", default=DEFAULT_YEAR, help="Año (ej. 4to, 5to)")
+    args = parser.parse_args()
+    course = (args.course or DEFAULT_COURSE).strip()
+    year = (args.year or DEFAULT_YEAR).strip()
+
     with open("manifest.csv", newline="", encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
     existentes = {r["filename"] for r in rows}
@@ -45,12 +53,13 @@ def main():
         print("No hay archivos nuevos por agregar.")
         return
 
+    print(f"Materia: {course}  |  Año: {year}")
     for fl in nuevos:
         rows.append({
             "filename": fl.name,
-            "course": COURSE,
-            "subject": COURSE,
-            "year": YEAR,
+            "course": course,
+            "subject": course,
+            "year": year,
             "professor": "",
             "topic": derive_topic(fl.name),
             "class_date": "",

@@ -16,6 +16,9 @@ ingestion/__pycache__/
 ingestion/*.pyc
 ingestion/.venv/
 
+# Datos de idioma de OCR (descargables, ~13MB)
+ingestion/tessdata/
+
 # Supabase CLI local
 supabase/.branches/
 supabase/.temp/
